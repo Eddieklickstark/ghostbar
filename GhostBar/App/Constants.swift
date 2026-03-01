@@ -11,6 +11,7 @@ enum Constants {
     static let overlayXKey = "ghostbar.overlayX"
     static let overlayYKey = "ghostbar.overlayY"
     static let glassmorphismKey = "ghostbar.glassmorphism"
+    static let showPercentageKey = "ghostbar.showPercentage"
 
     // MARK: - Defaults
     static let defaultOpacity: Double = 0.4

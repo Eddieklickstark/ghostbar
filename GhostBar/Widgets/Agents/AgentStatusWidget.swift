@@ -5,6 +5,8 @@ import SwiftUI
 /// Uses two strategies:
 /// 1. Claude Code: Watch ~/.claude/projects/ for active .jsonl sessions
 /// 2. Other CLIs: Process scanning via proc_listallpids()
+///
+/// All I/O runs on a background queue to avoid blocking the main thread.
 final class AgentStatusWidget: GhostWidget {
     let id = "agents"
     let title = "Agents"
@@ -14,61 +16,62 @@ final class AgentStatusWidget: GhostWidget {
 
     @Published var data: [WidgetData] = []
 
+    private let workQueue = DispatchQueue(label: "com.ghostbar.agents", qos: .utility)
+
     private struct AgentSession {
-        let name: String        // "Claude", "Gemini", etc.
-        let state: String       // "coding", "reading", "running", "idle", etc.
-        let project: String?    // Project folder name
-        let detail: String?     // e.g. file being edited
+        let name: String
+        let state: String
+        let project: String?
+        let detail: String?
     }
 
+    private static let isoFormatter: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+
     func refresh() {
-        var sessions: [AgentSession] = []
+        workQueue.async { [weak self] in
+            guard let self else { return }
+            var sessions: [AgentSession] = []
 
-        // 1. Claude Code — parse JSONL files
-        sessions.append(contentsOf: detectClaudeSessions())
+            sessions.append(contentsOf: detectClaudeSessions())
 
-        // 2. Other CLIs — process scan
-        for binary in Constants.knownAgentBinaries where binary != "claude" {
-            if ProcessReader.isRunning(name: binary) {
-                sessions.append(AgentSession(
-                    name: binary.capitalized,
-                    state: "running",
-                    project: nil,
-                    detail: nil
-                ))
+            for binary in Constants.knownAgentBinaries where binary != "claude" {
+                if ProcessReader.isRunning(name: binary) {
+                    sessions.append(AgentSession(
+                        name: binary.capitalized,
+                        state: "running",
+                        project: nil,
+                        detail: nil
+                    ))
+                }
+            }
+
+            let newData = self.buildWidgetData(from: sessions)
+
+            DispatchQueue.main.async {
+                self.data = newData
             }
         }
+    }
 
-        if sessions.isEmpty {
-            data = []
-            return
-        }
+    private func buildWidgetData(from sessions: [AgentSession]) -> [WidgetData] {
+        guard !sessions.isEmpty else { return [] }
 
-        data = sessions.map { session in
-            let stateEmoji: String
+        return sessions.map { session in
+            let stateLabel: String
             let color: Color
             switch session.state {
-            case "coding":
-                stateEmoji = "coding"
-                color = .green
-            case "reading":
-                stateEmoji = "reading"
-                color = .blue
-            case "running":
-                stateEmoji = "running"
-                color = .orange
-            case "thinking":
-                stateEmoji = "thinking"
-                color = .purple
-            case "idle":
-                stateEmoji = "idle"
-                color = .gray
+            case "coding":      stateLabel = "coding";   color = .green
+            case "reading":     stateLabel = "reading";  color = .blue
+            case "running":     stateLabel = "running";  color = .orange
+            case "thinking":    stateLabel = "thinking"; color = .purple
+            case "idle":        stateLabel = "idle";     color = .gray
             case "listening", "needs-input":
-                stateEmoji = "waiting"
-                color = .yellow
-            default:
-                stateEmoji = "active"
-                color = .green
+                                stateLabel = "waiting";  color = .yellow
+            default:            stateLabel = "active";   color = .green
             }
 
             let label = session.project.map { "\(session.name) · \($0)" } ?? session.name
@@ -76,7 +79,7 @@ final class AgentStatusWidget: GhostWidget {
                 id: "agent-\(session.name)-\(session.project ?? "unknown")",
                 icon: "terminal",
                 label: label,
-                value: stateEmoji,
+                value: stateLabel,
                 statusColor: color
             )
         }
@@ -104,7 +107,6 @@ final class AgentStatusWidget: GhostWidget {
             for file in files where file.hasSuffix(".jsonl") {
                 let filePath = (projectPath as NSString).appendingPathComponent(file)
 
-                // Skip stale files (older than 1 hour)
                 guard let attrs = try? fm.attributesOfItem(atPath: filePath),
                       let modDate = attrs[.modificationDate] as? Date,
                       Date().timeIntervalSince(modDate) < Constants.jsonlStaleThreshold
@@ -120,26 +122,25 @@ final class AgentStatusWidget: GhostWidget {
     }
 
     private func parseClaudeSession(filePath: String, projectDir: String) -> AgentSession? {
-        // Read last ~50KB of the file to find the most recent entries
         guard let fileHandle = FileHandle(forReadingAtPath: filePath) else { return nil }
         defer { fileHandle.closeFile() }
 
+        // Read last ~50KB for recent entries
         let fileSize = fileHandle.seekToEndOfFile()
         let readStart = fileSize > 50_000 ? fileSize - 50_000 : 0
         fileHandle.seek(toFileOffset: readStart)
 
-        guard let data = try? fileHandle.availableData,
-              let text = String(data: data, encoding: .utf8)
+        guard let rawData = try? fileHandle.availableData,
+              let text = String(data: rawData, encoding: .utf8)
         else { return nil }
 
         let lines = text.components(separatedBy: "\n").filter { !$0.isEmpty }
-        // If we started mid-file, skip first partial line
         let validLines = readStart > 0 ? Array(lines.dropFirst()) : lines
 
         var latestState = "idle"
         var latestDetail: String?
-        var lastAssistantTs: String?
-        var lastUserTs: String?
+        var lastAssistantDate: Date?
+        var lastUserDate: Date?
 
         for line in validLines {
             guard let jsonData = line.data(using: .utf8),
@@ -149,8 +150,10 @@ final class AgentStatusWidget: GhostWidget {
             let type = entry["type"] as? String ?? ""
             let timestamp = entry["timestamp"] as? String
 
+            let date = timestamp.flatMap { Self.isoFormatter.date(from: $0) }
+
             if type == "assistant" {
-                lastAssistantTs = timestamp
+                lastAssistantDate = date ?? lastAssistantDate
 
                 if let message = entry["message"] as? [String: Any],
                    let content = message["content"] as? [[String: Any]] {
@@ -182,19 +185,18 @@ final class AgentStatusWidget: GhostWidget {
                     }
                 }
             } else if type == "user" {
-                lastUserTs = timestamp
+                lastUserDate = date ?? lastUserDate
                 latestState = "listening"
             }
         }
 
-        // If last entry was assistant, agent might need input
-        if let assistantTs = lastAssistantTs {
-            if lastUserTs == nil || assistantTs > (lastUserTs ?? "") {
+        // Agent needs input if last entry was assistant
+        if let assistantDate = lastAssistantDate {
+            if lastUserDate == nil || assistantDate > (lastUserDate ?? .distantPast) {
                 latestState = "needs-input"
             }
         }
 
-        // Extract project name from folder
         let project = projectDir
             .replacingOccurrences(of: "-Users-", with: "")
             .components(separatedBy: "-")

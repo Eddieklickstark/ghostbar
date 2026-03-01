@@ -36,10 +36,11 @@ final class OverlayPanel: NSPanel {
         ignoresMouseEvents = UserDefaults.standard.object(forKey: Constants.clickThroughKey) as? Bool ?? Constants.defaultClickThrough
         isMovableByWindowBackground = false
 
-        // SwiftUI content
+        // SwiftUI content — frame pinned to panel bounds, auto-resizes
         let contentView = OverlayContentView(widgetManager: widgetManager)
         let hostingView = NSHostingView(rootView: contentView)
-        hostingView.frame = panelRect
+        hostingView.frame = NSRect(origin: .zero, size: panelRect.size)
+        hostingView.autoresizingMask = [.width, .height]
         self.contentView = hostingView
     }
 
@@ -55,7 +56,6 @@ final class OverlayPanel: NSPanel {
         setFrameOrigin(NSPoint(x: x, y: y))
     }
 
-    // Prevent panel from becoming key or main window
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }

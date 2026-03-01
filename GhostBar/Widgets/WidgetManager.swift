@@ -2,29 +2,14 @@ import Foundation
 import Combine
 import SwiftUI
 
+@MainActor
 final class WidgetManager: ObservableObject {
     @Published var widgets: [AnyWidget] = []
+    @Published private(set) var activeWidgets: [AnyWidget] = []
     private var timers: [String: Timer] = [:]
     private var cancellables = Set<AnyCancellable>()
 
-    /// Only enabled widgets, in user-configured order
-    var activeWidgets: [AnyWidget] {
-        let order = savedOrder
-        return widgets
-            .filter { $0.isEnabled }
-            .sorted { a, b in
-                let ia = order.firstIndex(of: a.id) ?? Int.max
-                let ib = order.firstIndex(of: b.id) ?? Int.max
-                return ia < ib
-            }
-    }
-
-    private var savedOrder: [String] {
-        UserDefaults.standard.stringArray(forKey: Constants.widgetOrderKey) ?? widgets.map(\.id)
-    }
-
     init() {
-        // Register all built-in widgets
         let cpuWidget = CPUWidget()
         let memoryWidget = MemoryWidget()
         let networkWidget = NetworkWidget()
@@ -44,8 +29,7 @@ final class WidgetManager: ObservableObject {
         ]
 
         // Restore enabled state from UserDefaults
-        let enabledSet = UserDefaults.standard.stringArray(forKey: Constants.enabledWidgetsKey)
-        if let enabledSet {
+        if let enabledSet = UserDefaults.standard.stringArray(forKey: Constants.enabledWidgetsKey) {
             for w in allWidgets {
                 w.isEnabled = enabledSet.contains(w.id)
             }
@@ -59,6 +43,8 @@ final class WidgetManager: ObservableObject {
                 self?.objectWillChange.send()
             }.store(in: &cancellables)
         }
+
+        rebuildActiveWidgets()
     }
 
     func startAll() {
@@ -77,11 +63,12 @@ final class WidgetManager: ObservableObject {
     func saveEnabledState() {
         let enabled = widgets.filter(\.isEnabled).map(\.id)
         UserDefaults.standard.set(enabled, forKey: Constants.enabledWidgetsKey)
+        rebuildActiveWidgets()
     }
 
     func saveOrder(_ ids: [String]) {
         UserDefaults.standard.set(ids, forKey: Constants.widgetOrderKey)
-        objectWillChange.send()
+        rebuildActiveWidgets()
     }
 
     func moveWidget(from source: IndexSet, to destination: Int) {
@@ -90,8 +77,19 @@ final class WidgetManager: ObservableObject {
         saveOrder(order)
     }
 
+    private func rebuildActiveWidgets() {
+        let order = UserDefaults.standard.stringArray(forKey: Constants.widgetOrderKey) ?? widgets.map(\.id)
+        activeWidgets = widgets
+            .filter { $0.isEnabled }
+            .sorted { a, b in
+                let ia = order.firstIndex(of: a.id) ?? Int.max
+                let ib = order.firstIndex(of: b.id) ?? Int.max
+                return ia < ib
+            }
+    }
+
     private func startTimer(for widget: AnyWidget) {
-        widget.refresh() // Initial refresh
+        widget.refresh()
         let timer = Timer.scheduledTimer(withTimeInterval: widget.updateInterval, repeats: true) { _ in
             widget.refresh()
         }

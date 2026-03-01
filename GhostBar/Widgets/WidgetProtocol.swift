@@ -1,17 +1,21 @@
 import SwiftUI
+import Combine
 
 /// Describes a single piece of data displayed in the overlay
 struct WidgetData: Identifiable {
     let id: String
-    let icon: String          // SF Symbol name
-    let label: String         // e.g. "CPU", "RAM"
-    let value: String         // e.g. "42%", "8.2 / 16 GB"
+    let icon: String
+    let label: String
+    let value: String
     var secondaryIcon: String? = nil
     var secondaryValue: String? = nil
     var statusColor: Color? = nil
 }
 
-/// Protocol for all GhostBar widgets
+/// Protocol for all GhostBar widgets.
+/// All widgets run on the main actor — timers fire on the main run loop
+/// and @Published properties must be mutated on the main thread.
+@MainActor
 protocol GhostWidget: AnyObject, ObservableObject, Identifiable {
     var id: String { get }
     var title: String { get }
@@ -29,16 +33,19 @@ extension GhostWidget {
 }
 
 /// Type-erased wrapper so WidgetManager can hold heterogeneous widgets
+@MainActor
 final class AnyWidget: Identifiable, ObservableObject {
     let id: String
     let title: String
     let icon: String
     let updateInterval: TimeInterval
 
-    private let _isEnabled: () -> Bool
-    private let _setEnabled: (Bool) -> Void
-    private let _refresh: () -> Void
-    private let _data: () -> [WidgetData]
+    private let _isEnabled: @MainActor () -> Bool
+    private let _setEnabled: @MainActor (Bool) -> Void
+    private let _refresh: @MainActor () -> Void
+    private let _data: @MainActor () -> [WidgetData]
+    private var cancellables = Set<AnyCancellable>()
+
     var isEnabled: Bool {
         get { _isEnabled() }
         set { _setEnabled(newValue) }
@@ -56,7 +63,6 @@ final class AnyWidget: Identifiable, ObservableObject {
         self._refresh = { widget.refresh() }
         self._data = { widget.data }
 
-        // Forward change notifications
         widget.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }.store(in: &cancellables)
@@ -67,8 +73,4 @@ final class AnyWidget: Identifiable, ObservableObject {
     func makeView(fontSize: CGFloat) -> some View {
         WidgetRowGroup(widget: self, fontSize: fontSize)
     }
-
-    private var cancellables = Set<AnyCancellable>()
 }
-
-import Combine

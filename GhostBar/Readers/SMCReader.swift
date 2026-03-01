@@ -2,29 +2,115 @@ import Foundation
 import IOKit
 
 /// Reads CPU temperature via IOKit SMC (System Management Controller).
-/// Note: On Apple Silicon Macs without SIP disabled, SMC temperature
-/// reading may return nil. The Temperature widget gracefully handles this.
+///
+/// On Apple Silicon Macs, direct SMC access requires running without App Sandbox
+/// and may still return nil depending on SIP configuration. The Temperature widget
+/// handles nil gracefully by showing "N/A".
 struct SMCReader {
-    private static let smcService = "AppleSMC"
+    private static let smcServiceName = "AppleSMC"
     private static var connection: io_connect_t = 0
     private static var isOpen = false
 
-    // SMC data structures matching kernel interface
-    private static let smcKeySize = 32
+    // SMC struct layout matching AppleSMC.kext interface
+    private struct SMCParamStruct {
+        struct SMCVersion {
+            var major: CUnsignedChar = 0
+            var minor: CUnsignedChar = 0
+            var build: CUnsignedChar = 0
+            var reserved: CUnsignedChar = 0
+            var release: CUnsignedShort = 0
+        }
+
+        struct SMCPLimitData {
+            var version: UInt16 = 0
+            var length: UInt16 = 0
+            var cpuPLimit: UInt32 = 0
+            var gpuPLimit: UInt32 = 0
+            var memPLimit: UInt32 = 0
+        }
+
+        struct SMCKeyInfoData {
+            var dataSize: UInt32 = 0
+            var dataType: UInt32 = 0
+            var dataAttributes: UInt8 = 0
+        }
+
+        var key: UInt32 = 0
+        var vers = SMCVersion()
+        var pLimitData = SMCPLimitData()
+        var keyInfo = SMCKeyInfoData()
+        var padding: UInt16 = 0
+        var result: UInt8 = 0
+        var status: UInt8 = 0
+        var data8: UInt8 = 0
+        var data32: UInt32 = 0
+        var bytes: (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
+                    UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
+                    UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
+                    UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
+                    UInt8, UInt8, UInt8, UInt8) =
+            (0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0)
+    }
+
+    private static let kSMCHandleYPCEvent: UInt32 = 2
+    private static let kSMCGetKeyInfo: UInt8 = 9
+    private static let kSMCReadKey: UInt8 = 5
 
     /// Attempt to read CPU temperature. Returns nil if unavailable.
     static func cpuTemperature() -> Double? {
         guard openConnection() else { return nil }
 
-        // Try common CPU temperature keys
+        // Try common CPU temperature SMC keys
         let keys = ["TC0P", "TC0D", "TC0E", "TC0F", "Tp09", "Tp01"]
         for key in keys {
-            if let temp = readKey(key), temp > 0 && temp < 130 {
+            if let temp = readTemperature(key: key), temp > 0, temp < 130 {
                 return temp
             }
         }
-
         return nil
+    }
+
+    private static func readTemperature(key: String) -> Double? {
+        let fourCC = encodeFourCC(key)
+
+        // Phase 1: Get key info (data type + size)
+        var infoInput = SMCParamStruct()
+        infoInput.key = fourCC
+        infoInput.data8 = kSMCGetKeyInfo
+
+        guard let infoOutput = callSMC(infoInput) else { return nil }
+        guard infoOutput.keyInfo.dataSize > 0 else { return nil }
+
+        // Phase 2: Read key value
+        var readInput = SMCParamStruct()
+        readInput.key = fourCC
+        readInput.keyInfo.dataSize = infoOutput.keyInfo.dataSize
+        readInput.data8 = kSMCReadKey
+
+        guard let readOutput = callSMC(readInput) else { return nil }
+
+        // Parse sp78 format (signed 7.8 fixed point)
+        let integerPart = Double(readOutput.bytes.0)
+        let fractionalPart = Double(readOutput.bytes.1) / 256.0
+        return integerPart + fractionalPart
+    }
+
+    private static func callSMC(_ input: SMCParamStruct) -> SMCParamStruct? {
+        var inputCopy = input
+        var output = SMCParamStruct()
+        let inputSize = MemoryLayout<SMCParamStruct>.stride
+        var outputSize = MemoryLayout<SMCParamStruct>.stride
+
+        let result = IOConnectCallStructMethod(
+            connection,
+            kSMCHandleYPCEvent,
+            &inputCopy,
+            inputSize,
+            &output,
+            &outputSize
+        )
+
+        return result == kIOReturnSuccess ? output : nil
     }
 
     private static func openConnection() -> Bool {
@@ -32,7 +118,7 @@ struct SMCReader {
 
         let service = IOServiceGetMatchingService(
             kIOMainPortDefault,
-            IOServiceMatching(smcService)
+            IOServiceMatching(smcServiceName)
         )
         guard service != 0 else { return false }
         defer { IOObjectRelease(service) }
@@ -44,50 +130,7 @@ struct SMCReader {
         return true
     }
 
-    private static func readKey(_ keyStr: String) -> Double? {
-        // Encode key as UInt32
-        let key = fourCharCode(keyStr)
-
-        // SMC input/output structures
-        var inputStruct = Data(count: 80)
-        var outputStruct = Data(count: 80)
-
-        // Set key in input structure
-        inputStruct.withUnsafeMutableBytes { ptr in
-            ptr.storeBytes(of: key, toByteOffset: 0, as: UInt32.self)
-            ptr.storeBytes(of: UInt8(5), toByteOffset: 4, as: UInt8.self) // kSMCReadKey command
-        }
-
-        var outputSize = 80
-
-        let result = inputStruct.withUnsafeBytes { inPtr in
-            outputStruct.withUnsafeMutableBytes { outPtr in
-                IOConnectCallStructMethod(
-                    connection,
-                    2, // kSMCHandleYPCEvent
-                    inPtr.baseAddress!,
-                    80,
-                    outPtr.baseAddress!,
-                    &outputSize
-                )
-            }
-        }
-
-        guard result == kIOReturnSuccess else { return nil }
-
-        // Parse sp78 format (signed 7.8 fixed point) from output bytes
-        let temp = outputStruct.withUnsafeBytes { ptr -> Double? in
-            let byte0 = ptr.load(fromByteOffset: 32, as: UInt8.self)
-            let byte1 = ptr.load(fromByteOffset: 33, as: UInt8.self)
-            let intPart = Double(byte0)
-            let fracPart = Double(byte1) / 256.0
-            return intPart + fracPart
-        }
-
-        return temp
-    }
-
-    private static func fourCharCode(_ str: String) -> UInt32 {
+    private static func encodeFourCC(_ str: String) -> UInt32 {
         var result: UInt32 = 0
         for (i, byte) in str.utf8.enumerated() where i < 4 {
             result |= UInt32(byte) << UInt32((3 - i) * 8)

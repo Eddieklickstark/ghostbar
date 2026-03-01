@@ -2,75 +2,45 @@ import Cocoa
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var statusItem: NSStatusItem!
-    private var overlayPanel: OverlayPanel!
-    private var widgetManager: WidgetManager!
+    private var overlayPanel: OverlayPanel?
+    private var widgetManager: WidgetManager?
     private var settingsWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Hide dock icon — menu bar only app
         NSApp.setActivationPolicy(.accessory)
 
-        // Initialize widget manager
-        widgetManager = WidgetManager()
+        let manager = WidgetManager()
+        widgetManager = manager
 
-        // Create overlay panel
-        overlayPanel = OverlayPanel(widgetManager: widgetManager)
-        overlayPanel.show()
+        let panel = OverlayPanel(widgetManager: manager)
+        overlayPanel = panel
+        panel.show()
 
-        // Setup menu bar icon
-        setupStatusItem()
-
-        // Start widget updates
-        widgetManager.startAll()
+        manager.startAll()
     }
 
-    private func setupStatusItem() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-
-        if let button = statusItem.button {
-            button.image = NSImage(systemSymbolName: "eye", accessibilityDescription: "GhostBar")
-            button.image?.size = NSSize(width: 18, height: 18)
-            button.image?.isTemplate = true
-        }
-
-        let menu = NSMenu()
-
-        let toggleItem = NSMenuItem(title: "Toggle Overlay", action: #selector(toggleOverlay), keyEquivalent: "t")
-        toggleItem.target = self
-        menu.addItem(toggleItem)
-
-        menu.addItem(NSMenuItem.separator())
-
-        let settingsItem = NSMenuItem(title: "Settings...", action: #selector(openSettings), keyEquivalent: ",")
-        settingsItem.target = self
-        menu.addItem(settingsItem)
-
-        menu.addItem(NSMenuItem.separator())
-
-        let quitItem = NSMenuItem(title: "Quit GhostBar", action: #selector(quitApp), keyEquivalent: "q")
-        quitItem.target = self
-        menu.addItem(quitItem)
-
-        statusItem.menu = menu
-    }
-
-    @objc private func toggleOverlay() {
-        if overlayPanel.isVisible {
-            overlayPanel.orderOut(nil)
-        } else {
-            overlayPanel.show()
-        }
+    /// Called when the user clicks the app icon in /Applications, Spotlight, or Dock.
+    /// Since the overlay runs as .accessory (no Dock icon), this is the primary
+    /// way to access Settings. The app briefly appears in the Dock while the
+    /// Settings window is open, then disappears again when it's closed.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openSettings()
+        return false
     }
 
     @objc private func openSettings() {
+        // Show Dock icon temporarily while Settings is open
+        NSApp.setActivationPolicy(.regular)
+
         if let window = settingsWindow, window.isVisible {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
         }
 
-        let settingsView = SettingsView(widgetManager: widgetManager, overlayPanel: overlayPanel)
+        guard let manager = widgetManager, let panel = overlayPanel else { return }
+
+        let settingsView = SettingsView(widgetManager: manager, overlayPanel: panel)
         let hostingController = NSHostingController(rootView: settingsView)
         let window = NSWindow(contentViewController: hostingController)
         window.title = "GhostBar Settings"
@@ -78,13 +48,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.center()
         window.isReleasedWhenClosed = false
+        window.delegate = self
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
 
         settingsWindow = window
     }
+}
 
-    @objc private func quitApp() {
-        NSApp.terminate(nil)
+// MARK: - NSWindowDelegate
+
+extension AppDelegate: NSWindowDelegate {
+    /// When Settings window closes, hide from Dock again
+    func windowWillClose(_ notification: Notification) {
+        guard let closingWindow = notification.object as? NSWindow,
+              closingWindow === settingsWindow else { return }
+
+        DispatchQueue.main.async {
+            NSApp.setActivationPolicy(.accessory)
+        }
     }
 }

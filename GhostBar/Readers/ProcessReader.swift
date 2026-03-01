@@ -1,8 +1,7 @@
 import Foundation
 import Darwin
 
-// libproc constants
-private let MAXPATHLEN = 1024
+private let kPathBufferSize = 4096 // PROC_PIDPATHINFO_MAXSIZE
 
 struct ProcessReader {
     /// Check if a process with a given name is currently running
@@ -20,7 +19,7 @@ struct ProcessReader {
             let pid = pids[i]
             guard pid > 0 else { continue }
 
-            var pathBuffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+            var pathBuffer = [CChar](repeating: 0, count: kPathBufferSize)
             let pathLen = proc_pidpath(pid, &pathBuffer, UInt32(pathBuffer.count))
             guard pathLen > 0 else { continue }
 
@@ -51,7 +50,7 @@ struct ProcessReader {
             let pid = pids[i]
             guard pid > 0 else { continue }
 
-            var pathBuffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+            var pathBuffer = [CChar](repeating: 0, count: kPathBufferSize)
             let pathLen = proc_pidpath(pid, &pathBuffer, UInt32(pathBuffer.count))
             guard pathLen > 0 else { continue }
 

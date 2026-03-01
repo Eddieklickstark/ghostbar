@@ -7,6 +7,7 @@ struct AppearanceSettings: View {
     @AppStorage(Constants.fontSizeKey) private var fontSizeRaw: String = Constants.defaultFontSize.rawValue
     @AppStorage(Constants.clickThroughKey) private var clickThrough: Bool = Constants.defaultClickThrough
     @AppStorage(Constants.glassmorphismKey) private var glassmorphism: Bool = Constants.defaultGlassmorphism
+    @AppStorage(Constants.showPercentageKey) private var showPercentage: Bool = false
 
     var body: some View {
         Form {
@@ -36,6 +37,10 @@ struct AppearanceSettings: View {
                     }
                 }
                 .pickerStyle(.segmented)
+            }
+
+            Section("Display") {
+                Toggle("RAM & Disk as percentage", isOn: $showPercentage)
             }
 
             Section("Interaction") {

@@ -2,9 +2,9 @@ import Foundation
 import Darwin
 
 struct CPUReader {
-    private static var previousTicks: (user: UInt64, system: UInt64, idle: UInt64, nice: UInt64)?
+    @MainActor private static var previousTicks: (user: UInt64, system: UInt64, idle: UInt64, nice: UInt64)?
 
-    static func usage() -> Double {
+    @MainActor static func usage() -> Double {
         var cpuLoadInfo: processor_info_array_t?
         var processorMsgCount: mach_msg_type_number_t = 0
         var processorCount: natural_t = 0
@@ -34,22 +34,19 @@ struct CPUReader {
             totalNice += UInt64(cpuLoad[offset + Int(CPU_STATE_NICE)])
         }
 
-        // Deallocate
         let size = vm_size_t(processorMsgCount) * vm_size_t(MemoryLayout<integer_t>.stride)
         vm_deallocate(mach_task_self_, vm_address_t(bitPattern: cpuLoad), size)
 
         let current = (user: totalUser, system: totalSystem, idle: totalIdle, nice: totalNice)
-
         defer { previousTicks = current }
 
-        guard let prev = previousTicks else {
-            return 0
-        }
+        guard let prev = previousTicks else { return 0 }
 
-        let dUser = Double(current.user - prev.user)
-        let dSystem = Double(current.system - prev.system)
-        let dIdle = Double(current.idle - prev.idle)
-        let dNice = Double(current.nice - prev.nice)
+        // Guard against counter wrap/reset
+        let dUser   = current.user   >= prev.user   ? Double(current.user   - prev.user)   : 0
+        let dSystem = current.system >= prev.system ? Double(current.system - prev.system) : 0
+        let dIdle   = current.idle   >= prev.idle   ? Double(current.idle   - prev.idle)   : 0
+        let dNice   = current.nice   >= prev.nice   ? Double(current.nice   - prev.nice)   : 0
         let total = dUser + dSystem + dIdle + dNice
 
         guard total > 0 else { return 0 }
