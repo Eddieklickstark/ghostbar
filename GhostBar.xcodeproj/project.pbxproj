@@ -14,6 +14,7 @@
 		2831CAC612E9BC4D95AFC082 /* CPUReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DA881D14360509E8FC18B65 /* CPUReader.swift */; };
 		2B913F4F06A2528AB8DED118 /* BatteryWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92345146C2A4D493EFEAF738 /* BatteryWidget.swift */; };
 		2DE68E10AAAC134454D9D28D /* MemoryReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = D41F94CFA38A470EFDD33267 /* MemoryReader.swift */; };
+		2F2D95785495BF1166E07017 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9A59AF25A326FD278547B3C7 /* Assets.xcassets */; };
 		313BAB5505B272619989C0FE /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13B2FAE276DE0E1464C1391C /* SettingsView.swift */; };
 		40AF3D1D4B7EE561AEBA7E14 /* DiskWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5066BD1A431DEE7BC6A35E7 /* DiskWidget.swift */; };
 		475CCD4410074E5A3939975E /* WidgetToggleList.swift in Sources */ = {isa = PBXBuildFile; fileRef = B931752830B0875C86ABAC12 /* WidgetToggleList.swift */; };
@@ -53,6 +54,7 @@
 		880304D5A756529FA9BA8468 /* AgentStatusWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentStatusWidget.swift; sourceTree = "<group>"; };
 		8B9C1467D491411B8D973F05 /* Constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
 		92345146C2A4D493EFEAF738 /* BatteryWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryWidget.swift; sourceTree = "<group>"; };
+		9A59AF25A326FD278547B3C7 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AA1D70BC35EDFBC4D566ACAD /* AppearanceSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceSettings.swift; sourceTree = "<group>"; };
 		B931752830B0875C86ABAC12 /* WidgetToggleList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetToggleList.swift; sourceTree = "<group>"; };
 		C8109808F00B8B5640664DA5 /* GhostBar.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GhostBar.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -138,6 +140,7 @@
 		B8A7299C3F0D69105CC557A5 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				9A59AF25A326FD278547B3C7 /* Assets.xcassets */,
 				5D709BBE73C0893D47FDC9B3 /* GhostBar.entitlements */,
 			);
 			path = Resources;
@@ -186,6 +189,7 @@
 			buildConfigurationList = 1F4140D81AF2E3D767CB86B7 /* Build configuration list for PBXNativeTarget "GhostBar" */;
 			buildPhases = (
 				B8862FF1B7F5D1715FA68726 /* Sources */,
+				4B6B6E644E1B1A96BD8726FF /* Resources */,
 			);
 			buildRules = (
 			);
@@ -225,6 +229,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		4B6B6E644E1B1A96BD8726FF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2F2D95785495BF1166E07017 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		B8862FF1B7F5D1715FA68726 /* Sources */ = {
@@ -391,6 +406,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleIconFile = "";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSMainNibFile = "";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
@@ -415,6 +431,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleIconFile = "";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSMainNibFile = "";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;

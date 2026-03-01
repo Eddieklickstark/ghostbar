@@ -16,10 +16,6 @@ targets:
     platform: macOS
     sources:
       - path: GhostBar
-        excludes:
-          - Resources/Assets.xcassets
-    resources:
-      - path: GhostBar/Resources/Assets.xcassets
     settings:
       base:
         GENERATE_INFOPLIST_FILE: true
@@ -29,6 +25,7 @@ targets:
         INFOPLIST_KEY_LSUIElement: true
         INFOPLIST_KEY_NSMainNibFile: ""
         INFOPLIST_KEY_NSPrincipalClass: NSApplication
+        INFOPLIST_KEY_CFBundleIconFile: ""
         CODE_SIGN_ENTITLEMENTS: GhostBar/Resources/GhostBar.entitlements
         ENABLE_HARDENED_RUNTIME: true
         CODE_SIGN_IDENTITY: "-"
